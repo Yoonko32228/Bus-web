@@ -1,7 +1,7 @@
 "use client";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-
 const API = "http://localhost:4000";
 
 export default function Home() {
@@ -11,6 +11,8 @@ export default function Home() {
   const [customer, setCustomer] = useState("");
   const [quantity, setQuantity] = useState("");
   const [customersList, setCustomersList] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
 
   const getTickets = async () => {
     try {
@@ -26,11 +28,22 @@ export default function Home() {
   const getBusesDetails = async () => {
     try {
       const response = await fetch(`${API}/buses/${id}`);
-      if (!response.ok) return;
+      if (!response.ok) {
+        setBus(null);
+        setNotFound(true);
+        return;
+      }
       const data = await response.json();
+      if (!data) {
+        setNotFound(true);
+        return;
+      }
       setBus(data);
+      setNotFound(false);
     } catch (error) {
       console.log(error);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -42,16 +55,19 @@ export default function Home() {
   };
 
   const buyTicket = async () => {
-    if (!customer.trim() || !quantity.trim()) return;
+    const qty = Number(quantity);
+    if (!customer.trim() || !qty || qty < 1) return;
+
+    if (qty > bus.seats) {
+      alert(`Ердөө ${bus.seats} суудал үлдсэн`);
+      return;
+    }
 
     try {
       const response = await fetch(`${API}/buses/${id}/bookings`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          customer: customer.trim(),
-          quantity: Number(quantity),
-        }),
+        body: JSON.stringify({ customer: customer.trim(), quantity: qty }),
       });
 
       if (!response.ok) {
@@ -59,22 +75,15 @@ export default function Home() {
         alert(error.errorMessage || "Тасалбар авч чадсангүй");
         return;
       }
-
-      setCustomer("");
-      setQuantity("");
-      getBusesDetails();
-      getTickets();
-
-      alert("Амжилттай тасалбар авлаа");
     } catch (error) {
       console.log(error);
       alert("Сервертэй холбогдож чадсангүй");
     }
   };
-  const deleteTicket = async () => {
-    if (!id) return;
+  const deleteTicket = async (bookingId) => {
+    if (!bookingId) return;
     try {
-      const response = await fetch(`${API}/bookings/${id}`, {
+      const response = await fetch(`${API}/bookings/${bookingId}`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
       });
@@ -98,7 +107,28 @@ export default function Home() {
     getBusesDetails();
     getTickets();
   }, [id]);
+  if (loading) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-stone-100 text-stone-500">
+        Ачаалж байна...
+      </main>
+    );
+  }
 
+  if (notFound) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-stone-100 text-stone-900">
+        <div className="text-6xl">🚌</div>
+        <h1 className="text-2xl font-bold">Автобус олдсонгүй</h1>
+        <Link
+          href="/"
+          className="font-semibold text-stone-500 hover:text-stone-900"
+        >
+          ← Бүх автобус
+        </Link>
+      </main>
+    );
+  }
   return (
     <main className="min-h-screen bg-stone-100 px-5 py-10 text-stone-900">
       {bus && (
@@ -139,11 +169,11 @@ export default function Home() {
               >
                 {bus.seats <= 0 ? "Суудал дууссан" : "Тасалбар авах"}
               </button>
+              <h1>Нийт: {bus.price * quantity}₮</h1>
             </div>
           </div>
         </div>
       )}
-
       <div className="mx-auto mt-10 flex max-w-3xl flex-col gap-5 px-4 text-xl font-bold">
         Захиалгууд ({customersList.length})
         {customersList.map((ticket) => {
@@ -157,13 +187,13 @@ export default function Home() {
                   {ticket.customer}
                 </h1>
                 <p className="text-base font-medium text-gray-500">
-                  {ticket.quantity} суудал · {ticket.total}
+                  {ticket.quantity} суудал · {ticket.total}₮
                 </p>
               </div>
 
               <div>
                 <button
-                  onClick={deleteTicket}
+                  onClick={() => deleteTicket(ticket.id)}
                   className="rounded-lg bg-red-50 px-4 py-2 font-semibold text-red-500 transition-colors duration-200 hover:bg-red-500 hover:text-white"
                 >
                   Цуцлах
